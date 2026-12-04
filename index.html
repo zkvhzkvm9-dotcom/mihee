@@ -178,7 +178,7 @@ function resetHint(){
 function renderHint(){
   var h=st.hint,o=$("hintOut"),b=$("hintBtn"),nb=$("hintNext");
   $("cover").classList.add("hidden");$("coverNote").classList.add("hidden");
-  if(!h.song){b.disabled=true;b.textContent="힌트 없음";nb.disabled=true;nb.textContent="다른 곡 힌트";o.innerHTML='<p class="hint" style="margin-top:8px">'+(st.hloading?"힌트 곡을 찾는 중…":"이 단어는 아직 힌트 곡이 없어요.")+'</p>'+lk(st.cur+" 들어간 노래 가사",GG,"가사로 검색");return}
+  if(!h.song){b.disabled=true;b.textContent="힌트 없음";nb.disabled=true;nb.textContent="다른 곡 힌트";o.innerHTML='<p class="hint" style="margin-top:8px">'+(st.hloading?"힌트 곡을 찾는 중…":(st.hfail?"온라인 곡 검색에 실패했어요. 인터넷 연결을 확인해 주세요.":"이 단어는 아직 힌트 곡이 없어요."))+'</p>'+lk(st.cur+" 들어간 노래 가사",GG,"가사로 검색");return}
   var s=h.song,t=s[0],html="";
   b.disabled=h.step>=3;
   var left=h.list.length-h.n-1;nb.disabled=left<=0;nb.textContent=left>0?"다른 곡 힌트 (남은 "+left+"곡)":"다른 곡 없음";
@@ -186,7 +186,17 @@ function renderHint(){
   if(h.step>=1)html+='<div class="hl">초성 <b>'+esc(cho(t))+'</b></div>';
   if(h.step>=2)html+='<div class="hl">가수 <b>'+esc(s[1])+'</b></div>';
   if(h.step>=3){html+='<div class="hl">제목 <b>'+esc(t)+'</b></div>'+lk(t+" "+s[1],YT,"들어보기")+lk(t+" "+s[1]+" 가사",GG,"가사 검색");loadCover(t,s[1],h.id)}
-  o.innerHTML=html;
+  o.innerHTML=html+(st.hfail?'<p class="note">온라인 곡 검색에 실패해서 등록된 곡만 나와요</p>':"");
+}
+function jfetch(url){
+  return new Promise(function(res,rej){
+    var n="cb"+Date.now()+Math.floor(Math.random()*100000),s=document.createElement("script");
+    var t=setTimeout(function(){cl();rej(new Error("timeout"))},8000);
+    function cl(){clearTimeout(t);delete window[n];if(s.parentNode)s.parentNode.removeChild(s)}
+    window[n]=function(d){cl();res({json:function(){return d}})};
+    s.onerror=function(){cl();rej(new Error("net"))};
+    s.src=url+"&callback="+n;document.head.appendChild(s);
+  });
 }
 var EXTRA={};
 var BAD=/inst|karaoke|\bmr\b|cover|remix|live|piano|lullaby|orgel|오르골|연주|노래방|반주|커버|리믹스|music box|tribute|ver\./i;
@@ -200,9 +210,9 @@ function mergeExtra(w){
 function fetchExtra(w){
   if(EXTRA[w]){mergeExtra(w);return}
   st.hloading=true;renderHint();
-  var done=function(a){EXTRA[w]=a;st.hloading=false;mergeExtra(w)};
+  var done=function(a,f){if(!f)EXTRA[w]=a;st.hloading=false;st.hfail=!!f;mergeExtra(w)};
   try{
-    fetch("https://itunes.apple.com/search?term="+encodeURIComponent(w)+"&country=KR&media=music&entity=song&attribute=songTerm&limit=200")
+    jfetch("https://itunes.apple.com/search?term="+encodeURIComponent(w)+"&country=KR&media=music&entity=song&attribute=songTerm&limit=200")
       .then(function(r){return r.json()})
       .then(function(d){
         var seen={},out=[];LIST.forEach(function(s){seen[nrm(s[0])]=1});
@@ -212,13 +222,13 @@ function fetchExtra(w){
           seen[nrm(t)]=1;out.push([t,a]);
         });
         done(shuffle(out).slice(0,30));
-      }).catch(function(){done([])});
-  }catch(e){done([])}
+      }).catch(function(){done([],true)});
+  }catch(e){done([],true)}
 }
 function loadCover(t,a,id){
   try{
     var n=function(x){return x.replace(/\s/g,"").toLowerCase()};
-    fetch("https://itunes.apple.com/search?term="+encodeURIComponent(t+" "+a)+"&country=KR&media=music&entity=song&limit=5")
+    jfetch("https://itunes.apple.com/search?term="+encodeURIComponent(t+" "+a)+"&country=KR&media=music&entity=song&limit=5")
       .then(function(r){return r.json()})
       .then(function(d){
         if(!st.hint||st.hint.id!==id)return;
